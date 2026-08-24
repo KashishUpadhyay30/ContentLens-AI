@@ -36,7 +36,7 @@ The application supports both normal PDFs containing selectable text and scanned
 - Backend error handling
 
 ## How It Works
-
+```text
 
 User uploads PDF/Image
         |
