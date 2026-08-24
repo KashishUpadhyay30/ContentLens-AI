@@ -88,6 +88,7 @@ Engagement Analysis
         |
         v
 Frontend Analysis Dashboard
+```
 
 Analysis Signals
 
@@ -145,6 +146,7 @@ Multer
 PDF processing
 OCR
 Project Structure
+```text
 social-media-content-analyzer/
 │
 ├── backend/
@@ -179,6 +181,7 @@ social-media-content-analyzer/
 │
 ├── .gitignore
 └── README.md
+```
 Getting Started
 Prerequisites
 
