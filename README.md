@@ -4,10 +4,6 @@
 
 A full-stack creative review workspace for social posts. This is an upgrade of the original Social Media Content Analyzer, retaining PDF extraction, scanned-PDF OCR and text scoring while adding optional vision-language analysis.
 
-## Live Demo
-
-🚀 **[Launch ContentLens AI](https://contentlens-ai.onrender.com)**
-
 The public demo supports offline content analysis, OCR, PDF extraction and quality scoring. Local AI mode supports multimodal analysis using Groq and Qwen 3.8 27B.
 ## Features
 - Image (PNG/JPEG), PDF and caption inputs; drag and drop; preview for images.
