@@ -1,5 +1,7 @@
 # ContentLens AI — Multimodal Content Intelligence
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Render-8B5CF6?style=for-the-badge)](https://contentlens-ai.onrender.com)
+
 A full-stack creative review workspace for social posts. This is an upgrade of the original Social Media Content Analyzer, retaining PDF extraction, scanned-PDF OCR and text scoring while adding optional vision-language analysis.
 
 ## Live Demo
