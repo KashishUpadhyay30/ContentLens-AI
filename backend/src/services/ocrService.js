@@ -1,11 +1,13 @@
 const { createWorker } = require("tesseract.js");
+const path = require("node:path");
+const workerOptions = { cachePath: path.resolve(__dirname, "../..") };
 
 async function extractTextFromImage(imageBuffer) {
     if (!imageBuffer) {
         throw new Error("Image buffer is required.");
     }
 
-    const worker = await createWorker("eng");
+    const worker = await createWorker("eng", 1, workerOptions);
 
     try {
         const result = await worker.recognize(imageBuffer);
@@ -21,7 +23,7 @@ async function extractTextFromImages(imageBuffers) {
         throw new Error("At least one image is required.");
     }
 
-    const worker = await createWorker("eng");
+    const worker = await createWorker("eng", 1, workerOptions);
 
     try {
         const pageTexts = [];

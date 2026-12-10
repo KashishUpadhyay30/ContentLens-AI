@@ -14,7 +14,7 @@ async function extractTextFromPdf(buffer) {
 
         return {
             text: result.text.trim(),
-            pageCount: result.pages?.length ?? null
+            pageCount: result.total ?? result.pages?.length ?? null
         };
     } finally {
         await parser.destroy();
@@ -32,7 +32,7 @@ async function renderPdfPages(buffer) {
 
     try {
         const result = await parser.getScreenshot({
-            scale: 1.5,
+            scale: 1,
             imageBuffer: true,
             imageDataUrl: false
         });

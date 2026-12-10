@@ -364,7 +364,7 @@ function analyzeContent(text) {
 
   if (suggestions.length === 0) {
     suggestions.push(
-      "Your content is performing well. Experiment with different hooks and calls-to-action to push engagement even further."
+      "The text meets the current heuristic criteria. Experiment with hooks and calls to action, and measure actual audience response separately."
     );
   }
 

@@ -1,41 +1,5 @@
-const ALLOWED_MIME_TYPES = [
-    "application/pdf",
-    "image/png",
-    "image/jpeg"
-];
-
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
-
-function validateFile(file) {
-    if (!file) {
-        return {
-            valid: false,
-            message: "No file was uploaded."
-        };
-    }
-
-    if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) {
-        return {
-            valid: false,
-            message: "Unsupported file type. Please upload a PDF, PNG, JPG, or JPEG file."
-        };
-    }
-
-    if (file.size > MAX_FILE_SIZE) {
-        return {
-            valid: false,
-            message: "File is too large. Maximum allowed size is 10 MB."
-        };
-    }
-
-    return {
-        valid: true,
-        message: "File is valid."
-    };
-}
-
-module.exports = {
-    validateFile,
-    ALLOWED_MIME_TYPES,
-    MAX_FILE_SIZE
-};
+const ALLOWED_MIME_TYPES=['application/pdf','image/png','image/jpeg'];
+const MAX_FILE_SIZE=4*1024*1024;
+function dimensions(b,m){if(m==='image/png')return b.length>=24?[b.readUInt32BE(16),b.readUInt32BE(20)]:null;if(m==='image/jpeg'){let p=2;while(p+8<b.length){if(b[p++]!==255)return null;while(b[p]===255)p++;const marker=b[p++];if(marker===0xda||marker===0xd9)break;if(p+2>b.length)break;const len=b.readUInt16BE(p);if(len<2||p+len>b.length)break;if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)&&len>=7)return [b.readUInt16BE(p+5),b.readUInt16BE(p+3)];p+=len;} }return null;}
+function validateFile(file){const bad=message=>({valid:false,message});if(!file)return bad('No file uploaded.');if(!ALLOWED_MIME_TYPES.includes(file.mimetype))return bad('Use PDF, PNG or JPEG.');if(file.size>MAX_FILE_SIZE)return bad('Maximum file size is 4 MB.');const b=file.buffer,m=file.mimetype;if(!Buffer.isBuffer(b))return bad('Invalid file.');if(m==='application/pdf'&&!b.subarray(0,5).equals(Buffer.from('%PDF-')))return bad('Invalid PDF signature.');if(m==='image/png'&&!b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))return bad('Invalid PNG signature.');if(m==='image/jpeg'&&(b[0]!==255||b[1]!==216))return bad('Invalid JPEG signature.');if(m.startsWith('image/')){const d=dimensions(b,m);if(!d||!d[0]||!d[1]||d[0]*d[1]>8000000)return bad('Use an image with at most 8 megapixels.');}return {valid:true};}
+module.exports={validateFile,ALLOWED_MIME_TYPES,MAX_FILE_SIZE};

@@ -1,314 +1,44 @@
-const express = require("express");
-const multer = require("multer");
-
-const { validateFile } = require("../utils/fileValidator");
-
-const {
-    extractTextFromPdf,
-    renderPdfPages
-} = require("../services/pdfService");
-
-const {
-    extractTextFromImage,
-    extractTextFromImages
-} = require("../services/ocrService");
-
-const {
-    analyzeContent
-} = require("../services/contentAnalyzer");
-
-const router = express.Router();
-
-/*
-|--------------------------------------------------------------------------
-| Multer configuration
-|--------------------------------------------------------------------------
-*/
-
-const upload = multer({
-    storage: multer.memoryStorage(),
-
-    limits: {
-        fileSize: 10 * 1024 * 1024 // 10 MB
+const express=require('express');
+const multer=require('multer');
+const {validateFile}=require('../utils/fileValidator');
+const {extractTextFromPdf,renderPdfPages}=require('../services/pdfService');
+const {extractTextFromImage,extractTextFromImages}=require('../services/ocrService');
+const {analyzeContent}=require('../services/contentAnalyzer');
+const {evaluate,PLATFORMS}=require('../services/intelligence');
+const router=express.Router();
+const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:4*1024*1024,files:1,fields:4,fieldSize:12000,parts:5}});
+let active=false;
+router.post('/analyze',(req,res,next)=>{
+  if(active)return res.status(429).json({success:false,message:'Another analysis is running. Try again shortly.'});
+  active=true;res.once('finish',()=>{active=false;});res.once('close',()=>{active=false;});next();
+},upload.single('file'),async(req,res)=>{
+  const start=Date.now();
+  req.body=req.body||{};
+  const platform=req.body.platform||'Instagram';
+  const guidelines=req.body.guidelines||'';const caption=req.body.caption||'';
+  if(!PLATFORMS.includes(platform)||typeof guidelines!=='string'||guidelines.length>2000||typeof caption!=='string'||caption.length>6000) return res.status(400).json({success:false,message:'Invalid platform, caption or guidelines.'});
+  if(!req.file&&!caption.trim())return res.status(400).json({success:false,message:'Upload a file or enter a caption.'});
+  if(req.file){const validation=validateFile(req.file);if(!validation.valid)return res.status(400).json({success:false,message:validation.message});}
+  let extractedText='',pageCount=null,extractionMethod='caption',images=[],notes=[];
+  try{
+    if(req.file?.mimetype==='application/pdf'){
+      const pdf=await extractTextFromPdf(req.file.buffer);pageCount=pdf.pageCount;
+      if(pageCount>3)return res.status(400).json({success:false,message:'Demo supports PDFs of up to three pages.'});
+      extractedText=pdf.text||'';extractionMethod='pdf-text';
+      if(extractedText.replace(/\s/g,'').length<20||process.env.CONTENTLENS_AI_ENABLED==='true'){
+        const pages=await renderPdfPages(req.file.buffer);
+        if(extractedText.replace(/\s/g,'').length<20){extractedText=await extractTextFromImages(pages);extractionMethod='ocr';}
+        if(process.env.CONTENTLENS_AI_ENABLED==='true')images=pages.map(buffer=>({buffer:Buffer.from(buffer),mime:'image/png'}));
+      }
+    }else if(req.file){
+      images=[{buffer:req.file.buffer,mime:req.file.mimetype}];extractionMethod='ocr';
+      try{extractedText=await extractTextFromImage(req.file.buffer);}catch{notes.push('OCR failed; optional vision analysis may still work.');}
     }
+    const combined=[caption,extractedText].filter(Boolean).join('\n\n').slice(0,12000);
+    const intelligence=await evaluate({textContent:combined,images,platform,guidelines});
+    if(!combined.trim()&&intelligence.mode!=='MULTIMODAL_AI')notes.push('No text was detected; a text-only score is unavailable.');
+    res.json({success:true,data:{fileName:req.file?.originalname||'Text caption',fileType:req.file?.mimetype||'text/plain',fileSize:req.file?.size||0,pageCount,extractionMethod,extractedText,analysis:combined.trim()?analyzeContent(combined):null,intelligence,platform,notes,latencyMs:Date.now()-start}});
+  }catch(error){console.warn('Document analysis failed:',error.name);res.status(422).json({success:false,message:'Could not process this file. Try a smaller, valid image or PDF.'});}
 });
-
-/*
-|--------------------------------------------------------------------------
-| POST /api/analyze
-|--------------------------------------------------------------------------
-*/
-
-router.post(
-    "/analyze",
-    upload.single("file"),
-    async (req, res) => {
-
-        /*
-        |--------------------------------------------------------------------------
-        | Validate uploaded file
-        |--------------------------------------------------------------------------
-        */
-
-        const validation = validateFile(req.file);
-
-        if (!validation.valid) {
-            return res.status(400).json({
-                success: false,
-                message: validation.message
-            });
-        }
-
-        try {
-
-            let extractedText = "";
-            let pageCount = null;
-            let extractionMethod = "";
-
-            /*
-            |--------------------------------------------------------------------------
-            | PDF
-            |--------------------------------------------------------------------------
-            */
-
-            if (
-                req.file.mimetype ===
-                "application/pdf"
-            ) {
-
-                console.log(
-                    "Processing PDF:",
-                    req.file.originalname
-                );
-
-                /*
-                Extract normal PDF text first
-                */
-
-                const pdfResult =
-                    await extractTextFromPdf(
-                        req.file.buffer
-                    );
-
-                extractedText =
-                    pdfResult.text || "";
-
-                pageCount =
-                    pdfResult.pageCount || null;
-
-                extractionMethod =
-                    "pdf-text";
-
-                /*
-                |--------------------------------------------------------------------------
-                | Scanned PDF fallback
-                |--------------------------------------------------------------------------
-                |
-                | Some PDFs contain images instead of
-                | actual selectable text.
-                |
-                | If almost no text was extracted,
-                | render the PDF pages as images and
-                | run OCR on those images.
-                |
-                */
-
-                if (
-                    extractedText
-                        .replace(/\s+/g, "")
-                        .length < 20
-                ) {
-
-                    console.log(
-                        "Very little PDF text detected."
-                    );
-
-                    console.log(
-                        "Falling back to OCR..."
-                    );
-
-                    const pageImages =
-                        await renderPdfPages(
-                            req.file.buffer
-                        );
-
-                    extractedText =
-                        await extractTextFromImages(
-                            pageImages
-                        );
-
-                    extractionMethod =
-                        "ocr";
-                }
-            }
-
-            /*
-            |--------------------------------------------------------------------------
-            | Image
-            |--------------------------------------------------------------------------
-            */
-
-            else {
-
-                console.log(
-                    "Processing image:",
-                    req.file.originalname
-                );
-
-                extractedText =
-                    await extractTextFromImage(
-                        req.file.buffer
-                    );
-
-                extractionMethod =
-                    "ocr";
-            }
-
-            /*
-            |--------------------------------------------------------------------------
-            | Verify extracted content
-            |--------------------------------------------------------------------------
-            */
-
-            if (
-                !extractedText ||
-                !extractedText.trim()
-            ) {
-
-                return res.status(422).json({
-                    success: false,
-                    message:
-                        "No readable text could be extracted from this document."
-                });
-            }
-
-            /*
-            |--------------------------------------------------------------------------
-            | Analyze extracted content
-            |--------------------------------------------------------------------------
-            |
-            | IMPORTANT:
-            |
-            | analyzeContent MUST happen AFTER
-            | text extraction.
-            |
-            */
-
-            const analysis =
-                analyzeContent(
-                    extractedText
-                );
-
-            /*
-            |--------------------------------------------------------------------------
-            | Response
-            |--------------------------------------------------------------------------
-            */
-
-            return res.json({
-                success: true,
-
-                message:
-                    "File analyzed successfully.",
-
-                data: {
-
-                    fileName:
-                        req.file.originalname,
-
-                    fileType:
-                        req.file.mimetype,
-
-                    fileSize:
-                        req.file.size,
-
-                    pageCount,
-
-                    extractionMethod,
-
-                    extractedText,
-
-                    analysis
-                }
-            });
-
-        } catch (error) {
-
-            /*
-            |--------------------------------------------------------------------------
-            | Document processing error
-            |--------------------------------------------------------------------------
-            */
-
-            console.error(
-                "DOCUMENT PROCESSING ERROR:",
-                error
-            );
-
-            return res.status(500).json({
-
-                success: false,
-
-                message:
-                    error.message ||
-                    "Unable to process the document.",
-
-                error:
-                    error.name ||
-                    "ProcessingError"
-            });
-        }
-    }
-);
-
-/*
-|--------------------------------------------------------------------------
-| Multer / Upload Error Handler
-|--------------------------------------------------------------------------
-*/
-
-router.use(
-    (error, req, res, next) => {
-
-        /*
-        | Multer-specific errors
-        */
-
-        if (
-            error instanceof multer.MulterError
-        ) {
-
-            return res.status(400).json({
-
-                success: false,
-
-                message:
-                    `Upload error: ${error.message}`
-            });
-        }
-
-        /*
-        | Other upload errors
-        */
-
-        if (error) {
-
-            console.error(
-                "Upload error:",
-                error
-            );
-
-            return res.status(500).json({
-
-                success: false,
-
-                message:
-                    "Unable to upload or process the file."
-            });
-        }
-
-        next();
-    }
-);
-
-module.exports = router;
+router.use((error,req,res,next)=>{if(!error)return next();res.status(400).json({success:false,message:error instanceof multer.MulterError?'Upload exceeds demo limits.':'Invalid upload.'});});
+module.exports=router;
